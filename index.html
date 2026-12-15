@@ -963,6 +963,7 @@ $('#addBtn2').addEventListener('click',()=>selArea&&view==='map'?$('#acAdd').cli
 addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;if(picking)stopPick();else if(!$('#fScrim').hidden)closeForm();else if(!$('#dScrim').hidden)closeDetail()});
 
 /* backup */
+const CAP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?window.Capacitor.Plugins:null;
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`};
 function bkInfo(){
   const t=lsGet('bj-last-backup',0),el=$('#bkInfo');
@@ -977,9 +978,17 @@ function exportData(){return{app:'bijutsushi-hakuchizu',version:1,exported:new D
 $('#expFile').addEventListener('click',async()=>{
   if(!entries.length){toast('書き出す記録がまだありません');return}
   const name=`美術史白地図-${stamp()}.json`;
-  const blob=new Blob([JSON.stringify(exportData(),null,1)],{type:'application/json'});
+  const json=JSON.stringify(exportData(),null,1);
+  const blob=new Blob([json],{type:'application/json'});
   let done=false;
-  try{
+  if(CAP&&CAP.Filesystem&&CAP.Share){
+    try{
+      const w=await CAP.Filesystem.writeFile({path:name,data:json,directory:'CACHE',encoding:'utf8'});
+      await CAP.Share.share({title:name,dialogTitle:'記録の保存先を選ぶ',files:[w.uri]});
+      done=true;
+    }catch(err){if(/cancel/i.test(String(err&&err.message||err)))return;toast('書き出せませんでした。もう一度お試しください。');return}
+  }
+  if(!done)try{
     const file=new File([blob],name,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[file]})&&matchMedia('(pointer:coarse)').matches){await navigator.share({files:[file],title:name});done=true}
   }catch(err){if(err&&err.name==='AbortError')return}
@@ -1043,7 +1052,18 @@ let deferredInstall=null;
 addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();deferredInstall=ev;$('#instBtn').hidden=false});
 $('#instBtn').addEventListener('click',async()=>{if(!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;$('#instBtn').hidden=true});
 addEventListener('appinstalled',()=>{$('#instBtn').hidden=true;toast('ホーム画面に追加しました')});
-if('serviceWorker' in navigator&&location.protocol==='https:'){
+if(CAP&&CAP.App){
+  /* Android back button: close what is open, otherwise leave the app */
+  CAP.App.addListener('backButton',()=>{
+    if(picking)stopPick();
+    else if(!$('#fScrim').hidden)closeForm();
+    else if(!$('#dScrim').hidden)closeDetail();
+    else if(document.body.classList.contains('showF'))document.body.classList.remove('showF');
+    else if(view!=='map')setView('map',true);
+    else CAP.App.exitApp();
+  });
+}
+if(!CAP&&'serviceWorker' in navigator&&location.protocol==='https:'){
   addEventListener('load',()=>{
     navigator.serviceWorker.register('sw.js').then(reg=>{
       const ask=w=>toast('新しい版があります','更新する',()=>w.postMessage('skipWaiting'));

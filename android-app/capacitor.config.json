@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.makimckey.bijutsushi",
+  "appName": "美術史白地図",
+  "webDir": "www",
+  "backgroundColor": "#22348f",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}
