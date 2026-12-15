@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#22348f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="美術史白地図">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>美術史白地図</title>
+<meta name="description" content="行った特別展を、土地と時代ごとに地球儀と年表へ書き込む個人用の記録帳">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="world-110m.json" as="fetch" crossorigin>
+<style>
+@font-face{font-family:"Shippori Mincho";src:url(fonts/ShipporiMincho-ExtraBold.woff2) format("woff2");font-weight:600 900;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Regular.woff2) format("woff2");font-weight:300 400;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Medium.woff2) format("woff2");font-weight:500 600;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Bold.woff2) format("woff2");font-weight:700 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d111d);--ink:light-dark(#141824,#eceef6);--mute:light-dark(#596073,#a4aabd);--line:light-dark(#dde0e8,#283046);--card:light-dark(#f4f5f8,#151a2a);--sea:light-dark(#d6e2f2,#0f1b31);--land:light-dark(#ffffff,#1b2235);--coast:light-dark(#3a3f4d,#7f88a2);--vis:light-dark(#fbd6c9,#5b3027);--ultra:light-dark(#22348f,#19256a);--shu:#e2452a;--shuInk:light-dark(#c4361d,#ff7d60);--lab:13em}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:"Shippori Mincho",serif;line-height:1.15;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--ultra);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:18px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+header h1{font-size:clamp(32px,6vw,48px);font-weight:800;letter-spacing:.02em}
+header p{margin:4px 0 0;color:#dfe4ff;font-size:15px}
+.hd{flex:1 1 320px}
+#stats{font-size:14px;color:#dfe4ff;margin-top:6px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--shu);border-color:var(--shu);color:#fff;font-weight:700}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+header .btn.pri{min-height:48px;padding:0 22px;font-size:17px}
+:focus-visible{outline:3px solid var(--shuInk);outline-offset:2px}
+.bar{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-top:10px;padding-bottom:10px}
+.tabs{display:flex;background:var(--card);border-radius:12px;padding:3px}
+.tabs button{border:0;background:transparent;min-height:40px;padding:0 16px;border-radius:9px;cursor:pointer;font-weight:500;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1 1 420px;justify-content:flex-end}
+.filters input,.filters select{min-height:40px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px;font-size:16px}
+#q{width:11em;flex:1 1 9em}
+.yr{width:6.2em}
+.filters .dash{color:var(--mute)}
+
+#note{font-size:14px;color:var(--shuInk);padding:8px 0 0}
+#note:empty{display:none}
+main{padding:14px 0 48px}
+.view[hidden]{display:none}
+/* map */
+.mapgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:980px){.mapgrid{grid-template-columns:minmax(0,1fr) 330px}}
+#mapbox{position:relative;height:clamp(360px,64vh,720px);border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#0b1a3a 0%,#050a18 60%,#02040b 100%);touch-action:none;color:#e8f2ff}
+#map{display:block;width:100%;height:100%;cursor:grab}
+#map:active{cursor:grabbing}
+#map.pick{cursor:crosshair}
+#stars circle{fill:#cfe6ff}
+#halo{fill:url(#gHalo)}
+#ocean{fill:url(#gOcean)}
+#grat{fill:none;stroke:#ffd38a;stroke-opacity:.22;stroke-width:.6}
+#land{fill:#8fd2ff;fill-opacity:.16}
+#jpland{fill:#8fd2ff;fill-opacity:.16}
+#visc{fill:#ff7a52;fill-opacity:.34}
+#selA{fill:#7ff0ff;fill-opacity:.38;stroke:#c9fbff;stroke-width:2;stroke-linejoin:round}
+#cbord{fill:none;stroke:#9fdcff;stroke-opacity:.28;stroke-width:.5;stroke-linejoin:round}
+#rbord{fill:none;stroke:#9fdcff;stroke-opacity:.9;stroke-width:.9;stroke-linejoin:round}
+#jpin{fill:none;stroke:#9fdcff;stroke-opacity:.55;stroke-width:.5;stroke-linejoin:round}
+#jpco{fill:none;stroke:#9fdcff;stroke-opacity:.9;stroke-width:.9;stroke-linejoin:round}
+#land,#jpland,#visc,#selA,#cbord,#rbord,#jpin,#jpco,#ocean,#grat{pointer-events:none}
+#areaCard{position:absolute;left:10px;right:10px;bottom:10px;background:#0b1630ee;color:#e8f2ff;border:1px solid #7ff0ff66;border-radius:14px;padding:10px 10px 10px 14px;display:flex;align-items:center;gap:10px;z-index:2}
+#areaCard[hidden]{display:none}
+.acT{flex:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.acT b{font-size:18px;font-family:"Shippori Mincho",serif;font-weight:800}
+.acT small{flex:1 1 100%;font-size:13px;color:#b9cbe6}
+#acList{order:3;background:none;border:0;color:#7ff0ff;font-size:14px;padding:6px 0;min-height:36px;cursor:pointer;text-decoration:underline}
+#acList[hidden]{display:none}
+#areaCard .x{background:transparent;color:#e8f2ff;border-color:#ffffff33}
+#areaCard .btn.pri{white-space:nowrap}
+.mh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mh[hidden],#miniAll[hidden]{display:none}
+#shade{fill:url(#gShade);pointer-events:none}
+#shine{fill:url(#gShine);pointer-events:none}
+#rim{fill:none;stroke:#a9dcff;stroke-opacity:.75;stroke-width:1.4;pointer-events:none}
+.pin{cursor:pointer}
+.pin .glow{opacity:.28}
+.pin circle:not(.glow){stroke:#fff;stroke-width:1.6}
+.pin.sel circle:not(.glow){stroke-width:3}
+.pin.dim{opacity:.35}
+.pin text{font-size:12px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#050a18;stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+.mctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.mctl button{width:44px;height:44px;border-radius:10px;border:1px solid #ffffff33;background:#0b1630cc;color:#e8f2ff;font-size:20px;cursor:pointer}
+.mctl button[aria-pressed=true]{background:#e8f2ff;color:#0b1630}
+#pickbar{position:absolute;left:10px;right:64px;top:10px;background:#e8f2ff;color:#0b1630;border-radius:10px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:10px;font-size:15px}
+#pickbar[hidden]{display:none}
+#pickbar span{flex:1}
+#mapmsg{position:absolute;inset:0;display:grid;place-items:center;color:#b9cbe6;font-size:15px;pointer-events:none}
+#mapmsg:empty{display:none}
+#areaCard:not([hidden])~.hint2{display:none}
+.hint2{position:absolute;left:12px;bottom:10px;font-size:12px;color:#9fb3d1;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);padding:8px 2px 0}
+.legend i,.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.side h2{font-size:20px;margin:2px 0 8px}
+.mini{display:flex;flex-direction:column;gap:6px;max-height:calc(clamp(340px,60vh,680px) - 40px);overflow:auto}
+@media(max-width:979px){.mini{max-height:none}}
+.mini button{text-align:start;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;cursor:pointer;min-height:44px}
+.mini button.sel{border-color:var(--ink)}
+.mini b{display:block;font-weight:700;font-size:15px}
+.mini small{color:var(--mute);font-size:13px}
+.empty{color:var(--mute);font-size:15px;padding:18px;border:1px dashed var(--line);border-radius:12px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--shuInk);border:1px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;vertical-align:2px}
+/* timeline */
+.tlhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.tlhead h2{font-size:clamp(24px,4vw,32px)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;border:1px solid var(--line);border-radius:999px;padding:0 12px;background:var(--bg);cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tl{border:1px solid var(--line);border-radius:14px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.tlin{position:relative;padding:10px 12px 14px;width:calc(var(--z,1) * 100%);min-width:100%}
+.zbtn{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
+.grid{position:absolute;top:0;bottom:0;left:calc(var(--lab) + 12px);right:12px;pointer-events:none}
+.grid i{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}
+.row{display:grid;grid-template-columns:var(--lab) minmax(0,1fr);align-items:center;position:relative;min-height:30px}
+.track{position:relative;height:24px}
+.axis .track{height:22px}
+.axis span{position:absolute;transform:translateX(-50%);font-size:12px;color:var(--mute);white-space:nowrap}
+.strip .track{height:26px}
+.seg{position:absolute;top:2px;bottom:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:22px;padding:0 5px;border-radius:4px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.seg:nth-child(even){background:transparent}
+.slab{font-size:13px;color:var(--mute);font-weight:500}
+.ghd{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-family:"Shippori Mincho",serif;font-weight:800;font-size:17px;display:flex;align-items:center;gap:6px}
+.ent{cursor:pointer;border-radius:8px}
+.ent:hover{background:var(--card)}
+.ent .lab{font-size:14px;line-height:1.3;padding:5px 10px 5px 0;overflow:hidden}
+.ent .lab small{display:block;color:var(--mute);font-size:12px}
+.barx{position:absolute;top:4px;bottom:4px;border-radius:5px;min-width:6px}
+.ent.sel .barx{outline:2px solid var(--ink);outline-offset:1px}
+@media(max-width:720px){:root{--lab:0px}.row{grid-template-columns:minmax(0,1fr)}.ent .lab,.slab{position:sticky;left:0;width:max-content;max-width:calc(100vw - 56px)}.ent .lab{padding:6px 0 0}.slab{padding-top:4px}.grid{left:12px}.tlin{min-width:640px}}
+.src{font-size:13px;color:var(--mute);margin-top:8px}
+/* list */
+.lhead{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.lhead h2{font-size:clamp(24px,4vw,32px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
+.card{text-align:start;border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 16px;cursor:pointer;border-top:5px solid var(--c)}
+.card h3{font-size:19px;margin-bottom:4px}
+.card .meta{font-size:13px;color:var(--mute)}
+.card p{font-size:14px;margin:8px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+details.bk{margin-top:24px;border-top:1px solid var(--line);padding-top:12px}
+details.bk summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
+details.bk textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:14px}
+.rowbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+/* sheets */
+.scrim{position:fixed;inset:0;background:#0007;z-index:20;display:flex;justify-content:flex-end}
+.scrim[hidden]{display:none}
+.sheet{background:var(--bg);width:min(100%,460px);height:100%;overflow:auto;padding:18px 18px 28px;box-shadow:-8px 0 30px #0003}
+@media(max-width:720px){.scrim{align-items:flex-end}.sheet{width:100%;height:auto;max-height:88dvh;border-radius:18px 18px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}#fScrim .sheet{height:100dvh;max-height:none;border-radius:0;padding-top:calc(12px + env(safe-area-inset-top))}}
+.shd{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
+.shd h2{flex:1;font-size:26px}
+.x{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:20px;flex:none}
+.kv{font-size:14px;color:var(--mute);margin:2px 0}
+.sec{margin-top:14px}
+.sec h3{font-size:16px;color:var(--shuInk);margin-bottom:2px}
+.sec p{margin:0;white-space:pre-wrap}
+.places{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.places span{font-size:13px;background:var(--card);border-radius:6px;padding:2px 8px}
+.same button{display:block;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:transparent;padding:8px 0;cursor:pointer;min-height:44px}
+.same small{color:var(--mute)}
+form label{display:block;font-size:14px;font-weight:500;margin-top:12px}
+form input,form select,form textarea{display:block;width:100%;margin-top:4px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);font-size:16px}
+form textarea{min-height:88px;resize:vertical;line-height:1.5}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.pl{display:flex;gap:6px;align-items:center;margin-top:6px}
+.pl input{margin:0}
+.pl small{color:var(--mute);font-size:12px;white-space:nowrap}
+.pl button{width:44px;height:44px;flex:none;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.addpl{display:flex;gap:6px;margin-top:4px}
+.addpl input{margin:0}
+.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;position:sticky;bottom:-28px;background:var(--bg);padding:10px 0}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 10px 10px 16px;display:flex;gap:10px;align-items:center;z-index:40;max-width:calc(100% - 24px);font-size:15px}
+#toast[hidden]{display:none}
+#toast button{background:transparent;border:1px solid currentColor;color:inherit;border-radius:8px;min-height:36px;padding:0 10px;cursor:pointer}
+
+#instBtn{background:transparent;color:#fff;border-color:#ffffff66}
+#instBtn[hidden]{display:none}
+.bkinfo{font-size:14px;color:var(--mute);margin:6px 0 0}
+.bkinfo.warn{color:var(--shuInk)}
+.bk h3{font-size:16px;margin:16px 0 4px}
+details.more{margin-top:16px;border-top:1px solid var(--line)}
+details.more summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;font-size:16px;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"＋";color:var(--mute);font-size:20px}
+details.more[open] summary::after{content:"−"}
+details.more summary small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
+.pin .hit{fill:transparent;opacity:1}
+#bnav{display:none}
+@media(max-width:720px){
+ body{font-size:16px}
+ header .wrap{padding-bottom:14px;gap:6px}
+ header h1{font-size:30px}
+ header p{font-size:14px}
+ #addBtn{display:none}
+ .bar .tabs{display:none}
+ .bar .filters{display:none;flex:1 1 100%;justify-content:stretch}
+ body.showF .bar .filters{display:flex}
+ .filters #q,.filters #fr{flex:1 1 100%;width:100%}
+ .filters .yr{flex:1 1 0;width:auto}
+ .bar .wrap{padding-top:0;padding-bottom:0}
+ body.showF .bar .wrap{padding-top:10px;padding-bottom:10px}
+ .bar{border-bottom:0}
+ .bar{position:static}
+ main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+ #mapbox{height:clamp(340px,calc(100dvh - 330px),600px);border-radius:14px}
+ .pin text{font-size:13px}
+ .legend{font-size:12px}
+ #toast{bottom:calc(88px + env(safe-area-inset-bottom))}
+ #bnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--bg);border-top:1px solid var(--line);padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));align-items:end}
+ #bnav button{border:0;background:transparent;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--mute);cursor:pointer;position:relative}
+ #bnav button[aria-current=page]{color:var(--ink);font-weight:700}
+ #bnav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+ #bnav .add span{width:58px;height:58px;border-radius:50%;background:var(--shu);color:#fff;display:grid;place-items:center;font-size:32px;line-height:1;margin-top:-26px;box-shadow:0 4px 14px #e2452a66}
+ #bnav .add{color:var(--ink);font-weight:700}
+ #bnav i{position:absolute;top:6px;right:calc(50% - 20px);background:var(--shu);color:#fff;font-style:normal;font-size:11px;border-radius:9px;padding:0 5px;min-width:18px}
+ #bnav i:empty{display:none}
+ .sbtns{position:sticky;bottom:calc(-28px - env(safe-area-inset-bottom));padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+ .sbtns .btn{flex:1;min-height:52px;font-size:17px}
+ .mini button{min-height:52px}
+}
+@media(pointer:coarse){.chip{min-height:44px}.btn.sm{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="hd">
+    <h1>美術史白地図</h1>
+    <p>行った特別展を、土地と時代ごとに地球儀と年表へ書き込む</p>
+    <div id="stats">記録を読み込み中…</div>
+  </div>
+  <button class="btn" id="instBtn" type="button" hidden>アプリとして入れる</button>
+  <button class="btn pri" id="addBtn" type="button">＋ 展覧会を記録</button>
+</div></header>
+
+<div class="bar"><div class="wrap">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-map" aria-selected="true" data-v="map">地図</button>
+    <button role="tab" id="t-timeline" aria-selected="false" data-v="timeline">年表</button>
+    <button role="tab" id="t-list" aria-selected="false" data-v="list">一覧</button>
+  </div>
+  <div class="filters">
+    <input id="q" type="search" placeholder="展覧会・作家・様式で検索" aria-label="検索">
+    <select id="fr" aria-label="地域区分"><option value="">すべての地域</option></select>
+    <input id="fa" class="yr" type="number" inputmode="numeric" placeholder="何年から" aria-label="何年から">
+    <span class="dash">〜</span>
+    <input id="fb" class="yr" type="number" inputmode="numeric" placeholder="何年まで" aria-label="何年まで">
+    <button class="btn sm ghost" id="fclear" type="button">クリア</button>
+  </div>
+</div><div class="wrap"><div id="note"></div></div></div>
+
+<main class="wrap">
+  <section class="view" id="v-map">
+    <div class="mapgrid">
+      <div>
+        <div id="mapbox">
+          <svg id="map" role="img" aria-label="回して見られる地球儀"></svg>
+          <div class="hint2">ドラッグで回転・ピンチで拡大・地域をタップで選択</div>
+          <div id="mapmsg">地図を読み込み中…</div>
+          <div id="areaCard" hidden><div class="acT"><b id="acName"></b><button type="button" id="acList">一覧を見る</button><small id="acInfo"></small></div><button class="btn pri" type="button" id="acAdd">＋ ここに記録</button><button class="x" type="button" id="acClose" aria-label="地域の選択を外す">×</button></div>
+          <div id="pickbar" hidden><span id="picktxt">地図をタップして場所を追加</span><button class="btn sm" id="pickCancel" type="button">記録に戻る</button></div>
+          <div class="mctl">
+            <button type="button" id="zin" aria-label="拡大">＋</button>
+            <button type="button" id="zout" aria-label="縮小">−</button>
+            <button type="button" id="zfit" aria-label="記録の範囲に合わせる">⤢</button>
+            <button type="button" id="zspin" aria-label="自動で回す" aria-pressed="false">⟳</button>
+          </div>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <aside class="side">
+        <div class="mh"><h2 id="miniH">記録した展覧会</h2><button class="btn sm ghost" type="button" id="miniAll" hidden>すべて表示</button></div>
+        <div class="mini" id="mini"></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="v-timeline" hidden>
+    <div class="tlhead">
+      <h2>時代の流れで見る</h2>
+      <div class="chips" id="bandChips"></div>
+      <div class="zbtn">表示の幅<button type="button" class="chip" id="tlOut" aria-label="年表を縮める">−</button><button type="button" class="chip" id="tlIn" aria-label="年表を広げる">＋</button></div>
+    </div>
+    <div class="tl" id="tl"></div>
+    <div class="src">上の帯は時代区分の目安です。年は西暦、紀元前はマイナスで入力します。</div>
+  </section>
+
+  <section class="view" id="v-list" hidden>
+    <div class="lhead">
+      <h2>展覧会の記録</h2>
+      <select id="sort" class="btn" aria-label="並べ方"><option value="visit">訪問日が新しい順</option><option value="era">時代の古い順</option></select>
+    </div>
+    <div class="cards" id="cards"></div>
+    <details class="bk" id="bk">
+      <summary>記録のバックアップと取り込み</summary>
+      <p class="hint">記録はこのスマホ（このアプリ）の中だけに保存されます。機種変更やアプリを消したときに備えて、ときどきファイルに書き出しておくと安心です。</p>
+      <p class="bkinfo" id="bkInfo"></p>
+      <h3>ファイルで保存・取り込み</h3>
+      <div class="rowbtn"><button class="btn sm pri" id="expFile" type="button">記録をファイルに書き出す</button><button class="btn sm" id="impFileBtn" type="button">ファイルから取り込む</button><input type="file" id="impFile" accept=".json,application/json,text/plain" hidden></div>
+      <h3>文字で貼り付けて取り込み</h3>
+      <p class="hint">Claude版の「全記録をコピー」で出した文字も、ここに貼り付ければ取り込めます。同じ記録は上書きされ、重複はしません。</p>
+      <div class="rowbtn"><button class="btn sm" id="copyAll" type="button">全記録をコピー</button></div>
+      <textarea id="imp" aria-label="取り込むデータ" placeholder="ここに貼り付け"></textarea>
+      <div class="rowbtn"><button class="btn sm" id="impBtn" type="button">貼り付けた記録を取り込む</button></div>
+    </details>
+  </section>
+</main>
+
+<div class="scrim" id="dScrim" hidden><div class="sheet" id="detail" role="dialog" aria-modal="true" aria-labelledby="dTitle"></div></div>
+
+<div class="scrim" id="fScrim" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <form id="form" novalidate>
+    <div class="shd"><h2 id="fTitle">展覧会を記録</h2><button class="x" type="button" id="fClose" aria-label="閉じる">×</button></div>
+    <label>展覧会名<input id="f_title" required placeholder="例: 〇〇展"></label>
+    <div class="two">
+      <label>会場<input id="f_museum" placeholder="美術館の名前"></label>
+      <label>訪問日<input id="f_date" type="date"></label>
+    </div>
+    <label for="f_place">作品の土地（地球儀に置く場所）</label>
+    <div id="plist"></div>
+    <div class="addpl">
+      <input id="f_place" list="pre" placeholder="地名を入力（例: 京都、パリ）">
+      <button class="btn" type="button" id="plAdd">追加</button>
+    </div>
+    <datalist id="pre"></datalist>
+    <div class="rowbtn"><button class="btn sm" type="button" id="plPick">地球儀をタップして追加</button></div>
+    <details class="more" id="mEra"><summary><span>時代・様式<small>あとからでも書けます</small></span></summary>
+    <label>地域区分<select id="f_region"></select></label>
+    <div class="two">
+      <label>何年から<input id="f_from" type="number" inputmode="numeric" placeholder="例: 1603"></label>
+      <label>何年まで<input id="f_to" type="number" inputmode="numeric" placeholder="例: 1868"></label>
+    </div>
+    <p class="hint">紀元前はマイナスで入力（例: 前500年 → -500）</p>
+    <label>時代の呼び名<input id="f_era" placeholder="例: 江戸時代後期、ルネサンス盛期"></label>
+    <label>様式・流派<input id="f_style" placeholder="例: 浮世絵、印象派"></label>
+    <label>主な作家<input id="f_artists" placeholder="例: 葛飾北斎"></label>
+    </details>
+    <details class="more" id="mNote"><summary><span>土地柄・時代背景・メモ<small>あとからでも書けます</small></span></summary>
+    <label>土地柄<textarea id="f_locale" placeholder="その土地の風土、文化、支えた人びと、交易など"></textarea></label>
+    <label>時代背景<textarea id="f_bg" placeholder="政治や社会の動き、宗教、技術、外との交流など"></textarea></label>
+    <label>メモ<textarea id="f_notes" placeholder="心に残った作品、感想"></textarea></label>
+    </details>
+    <div class="sbtns"><button class="btn pri" type="submit" id="fSave">保存</button><button class="btn" type="button" id="fCancel">やめる</button></div>
+  </form>
+</div></div>
+
+<nav id="bnav" aria-label="画面の切り替え">
+  <button type="button" data-v="map"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>地球儀</button>
+  <button type="button" data-v="timeline"><svg viewBox="0 0 24 24"><path d="M4 7h10M7 12h13M4 17h8"/></svg>年表</button>
+  <button type="button" class="add" id="addBtn2" aria-label="展覧会を記録"><span>＋</span>記録</button>
+  <button type="button" data-v="list"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>一覧</button>
+  <button type="button" id="fBtn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>絞り込み<i id="fCount"></i></button>
+</nav>
+<div id="toast" hidden role="status"><span id="toastTxt"></span><button type="button" id="toastBtn" hidden></button></div>
+
+<script src="d3.min.js"></script>
+<script src="topojson-client.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{if(v===''||v==null)return null;const n=Number(v);return Number.isFinite(n)?Math.round(n):null};
+const fy=y=>y<0?`前${-y}年`:`${y}年`;
+const fr=(a,b)=>a==null?'年代未入力':a===b?fy(a):`${fy(a)}〜${fy(b)}`;
+const fd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?`${+m[1]}年${+m[2]}月${+m[3]}日`:''};
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const REG=[['jp','日本','#d9482b'],['ea','中国・朝鮮半島','#b07d12'],['sa','南・東南アジア','#2c8c5a'],['wa','西・中央アジア','#13898f'],['eu','ヨーロッパ','#3a5bd0'],['am','南北アメリカ','#8b46b8'],['af','アフリカ','#a35a2c'],['oc','オセアニア','#3c86a8'],['xx','複数地域・その他','#6b7080']];
+const RC=Object.fromEntries(REG.map(r=>[r[0],r]));
+const col=r=>(RC[r]||RC.xx)[2];
+const rname=r=>(RC[r]||RC.xx)[1];
+
+const CT={};
+'392:日本:jp,156:中国:ea,158:台湾:ea,410:韓国:ea,408:北朝鮮:ea,496:モンゴル:ea,356:インド:sa,586:パキスタン:sa,050:バングラデシュ:sa,144:スリランカ:sa,524:ネパール:sa,764:タイ:sa,704:ベトナム:sa,116:カンボジア:sa,360:インドネシア:sa,104:ミャンマー:sa,418:ラオス:sa,458:マレーシア:sa,608:フィリピン:sa,364:イラン:wa,368:イラク:wa,792:トルコ:wa,760:シリア:wa,376:イスラエル:wa,400:ヨルダン:wa,422:レバノン:wa,682:サウジアラビア:wa,004:アフガニスタン:wa,860:ウズベキスタン:wa,795:トルクメニスタン:wa,398:カザフスタン:wa,818:エジプト:af,250:フランス:eu,380:イタリア:eu,724:スペイン:eu,620:ポルトガル:eu,528:オランダ:eu,056:ベルギー:eu,276:ドイツ:eu,040:オーストリア:eu,756:スイス:eu,826:イギリス:eu,372:アイルランド:eu,208:デンマーク:eu,578:ノルウェー:eu,752:スウェーデン:eu,246:フィンランド:eu,616:ポーランド:eu,203:チェコ:eu,348:ハンガリー:eu,300:ギリシャ:eu,643:ロシア:eu,804:ウクライナ:eu,642:ルーマニア:eu,191:クロアチア:eu,840:アメリカ合衆国:am,124:カナダ:am,484:メキシコ:am,604:ペルー:am,076:ブラジル:am,032:アルゼンチン:am,170:コロンビア:am,192:キューバ:am,320:グアテマラ:am,068:ボリビア:am,152:チリ:am,566:ナイジェリア:af,231:エチオピア:af,504:モロッコ:af,788:チュニジア:af,012:アルジェリア:af,710:南アフリカ:af,180:コンゴ民主共和国:af,288:ガーナ:af,466:マリ:af,729:スーダン:af,404:ケニア:af,036:オーストラリア:oc,554:ニュージーランド:oc,598:パプアニューギニア:oc'.split(',').forEach(s=>{const[i,n,r]=s.split(':');CT[i]=[n,r]});
+
+const PRE='京都:35.0116:135.7681,奈良:34.6851:135.8048,江戸（東京）:35.6812:139.7671,大阪:34.6937:135.5023,鎌倉:35.3192:139.5467,金沢:36.5613:136.6562,長崎:32.7503:129.8777,平泉:38.9871:141.1137,北京:39.9042:116.4074,西安（長安）:34.3416:108.9398,杭州:30.2741:120.1551,敦煌:40.1421:94.6619,ソウル:37.5665:126.978,慶州:35.8562:129.2247,アンコール:13.4125:103.867,デリー:28.6139:77.209,イスファハーン:32.6546:51.668,イスタンブール:41.0082:28.9784,カイロ:30.0444:31.2357,アテネ:37.9838:23.7275,ローマ:41.9028:12.4964,フィレンツェ:43.7696:11.2558,ヴェネツィア:45.4408:12.3155,ミラノ:45.4642:9.19,パリ:48.8566:2.3522,アムステルダム:52.3676:4.9041,アントウェルペン:51.2194:4.4025,ブリュッセル:50.8503:4.3517,ロンドン:51.5072:-0.1276,マドリード:40.4168:-3.7038,ウィーン:48.2082:16.3738,ミュンヘン:48.1351:11.582,ベルリン:52.52:13.405,プラハ:50.0755:14.4378,サンクトペテルブルク:59.9311:30.3609,ニューヨーク:40.7128:-74.006,メキシコシティ:19.4326:-99.1332,クスコ:-13.532:-71.9675'.split(',').map(s=>{const[n,a,b]=s.split(':');return{name:n,lat:+a,lng:+b}});
+
+const BANDS=[
+ ['jp','日本',[[-14000,-400,'縄文'],[-400,250,'弥生'],[250,592,'古墳'],[592,710,'飛鳥'],[710,794,'奈良'],[794,1185,'平安'],[1185,1333,'鎌倉'],[1336,1573,'室町'],[1573,1603,'安土桃山'],[1603,1868,'江戸'],[1868,1912,'明治'],[1912,1926,'大正'],[1926,1989,'昭和'],[1989,2019,'平成'],[2019,2100,'令和']]],
+ ['cn','中国',[[-1600,-1046,'殷'],[-1046,-256,'周'],[-221,220,'秦・漢'],[220,589,'魏晋南北朝'],[589,907,'隋・唐'],[907,1279,'五代・宋'],[1279,1368,'元'],[1368,1644,'明'],[1644,1912,'清'],[1912,2100,'近現代']]],
+ ['we','西洋',[[-800,-146,'古代ギリシア'],[-146,476,'古代ローマ'],[476,1000,'初期中世'],[1000,1150,'ロマネスク'],[1150,1400,'ゴシック'],[1400,1600,'ルネサンス'],[1600,1720,'バロック'],[1720,1770,'ロココ'],[1770,1850,'新古典・ロマン主義'],[1850,1900,'写実主義・印象派'],[1900,1960,'モダン'],[1960,2100,'現代']]]
+];
+
+const SAMPLE={id:'sample',sample:true,title:'北斎展',museum:'',visited:'',places:[{name:'江戸（東京）',lat:35.6812,lng:139.7671,c:'392'}],region:'jp',from:1760,to:1849,era:'江戸時代後期',style:'浮世絵',artists:'葛飾北斎',locale:'江戸の町人文化が育てた版画。版元・彫師・摺師の分業と、本や錦絵を売り歩く流通が大量の摺物を支えた。',background:'化政文化のころ。旅や名所巡りが流行して名所絵の需要が伸びた。輸入されたベロ藍（プルシアンブルー）が風景版画の色を変えた。',notes:'書き方の例です。自分の記録を保存すると、このサンプルは表示されなくなります。'};
+
+function regionAt(lat,lng,c){
+  if(c&&CT[c])return CT[c][1];
+  if(lng<-30)return'am';
+  if(lat<-10&&lng>110)return'oc';
+  if(lat<37&&lng>-20&&lng<52&&lat>-36)return'af';
+  if(lat>=36&&lng<45)return'eu';
+  if(lng<75)return'wa';
+  if(lat<25&&lng<130)return'sa';
+  if(lng>128&&lat>30&&lat<46)return'jp';
+  return'ea';
+}
+
+/* state */
+let entries=[],loaded=false,store='idb',dbCol=null,selId=null,view='map';
+let hideSample=lsGet('bj-hide-sample',false);
+let bandOn=lsGet('bj-bands',{jp:true,cn:true,we:true});
+const F={q:'',r:'',a:null,b:null};
+
+function norm(e){
+  let f=num(e.from),t=num(e.to);
+  if(f==null)f=t; if(t==null)t=f;
+  if(f!=null&&f>t)[f,t]=[t,f];
+  return Object.assign({},e,{_f:f,_t:t,places:Array.isArray(e.places)?e.places:[]});
+}
+function all(){
+  const list=entries.map(norm);
+  if(loaded&&!list.length&&!hideSample)list.push(norm(SAMPLE));
+  return list;
+}
+function vis(){
+  const q=F.q.trim().toLowerCase();
+  return all().filter(e=>{
+    if(F.r&&e.region!==F.r)return false;
+    if(F.a!=null||F.b!=null){
+      if(e._f==null)return false;
+      if(F.a!=null&&e._t<F.a)return false;
+      if(F.b!=null&&e._f>F.b)return false;
+    }
+    if(q){
+      const hay=[e.title,e.museum,e.era,e.style,e.artists,e.locale,e.background,e.notes,...e.places.map(p=>p.name)].join(' ').toLowerCase();
+      if(!hay.includes(q))return false;
+    }
+    return true;
+  });
+}
+
+/* ui helpers */
+let toastT;
+function toast(msg,btn,fn){
+  $('#toastTxt').textContent=msg;
+  const b=$('#toastBtn');
+  if(btn){b.hidden=false;b.textContent=btn;b.onclick=()=>{$('#toast').hidden=true;fn()}}else b.hidden=true;
+  $('#toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').hidden=true,btn?7000:3000);
+}
+const note=t=>{$('#note').textContent=t};
+
+/* filters */
+$('#fr').innerHTML+=REG.map(r=>`<option value="${r[0]}">${esc(r[1])}</option>`).join('');
+$('#f_region').innerHTML=REG.map(r=>`<option value="${r[0]}">${esc(r[1])}</option>`).join('');
+$('#pre').innerHTML=PRE.map(p=>`<option value="${esc(p.name)}"></option>`).join('');
+$('#legend').innerHTML=REG.map(r=>`<span><i style="background:${r[2]}"></i>${esc(r[1])}</span>`).join('')+'<span><i style="background:#ff7a52;opacity:.6;border-radius:2px"></i>記録のある地域</span>';
+const onF=()=>{F.q=$('#q').value;F.r=$('#fr').value;F.a=num($('#fa').value);F.b=num($('#fb').value);const n=[F.q.trim(),F.r,F.a,F.b].filter(v=>v!==''&&v!=null).length;$('#fCount').textContent=n?String(n):'';renderAll()};
+['#q','#fa','#fb'].forEach(s=>$(s).addEventListener('input',onF));
+$('#fr').addEventListener('change',onF);
+$('#fclear').addEventListener('click',()=>{$('#q').value='';$('#fr').value='';$('#fa').value='';$('#fb').value='';onF()});
+
+/* tabs */
+function setView(v,push){
+  if(!['map','timeline','list'].includes(v))v='map';
+  view=v;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));
+  document.querySelectorAll('#bnav [data-v]').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  ['map','timeline','list'].forEach(k=>$('#v-'+k).hidden=k!==v);
+  if(push&&location.hash!=='#'+v)history.replaceState(null,'','#'+v);
+  if(v==='map')requestAnimationFrame(sizeMap);
+  renderAll();
+}
+document.querySelectorAll('.tabs button,#bnav [data-v]').forEach(b=>b.addEventListener('click',()=>{setView(b.dataset.v,true);if(b.closest('#bnav'))scrollTo(0,0)}));
+$('#fBtn').addEventListener('click',()=>{document.body.classList.toggle('showF');scrollTo(0,0);if(document.body.classList.contains('showF'))$('#q').focus()});
+addEventListener('hashchange',()=>setView(location.hash.slice(1)));
+
+/* stats */
+function renderStats(){
+  const l=entries.map(norm);
+  if(!loaded){$('#stats').textContent='記録を読み込み中…';return}
+  if(!l.length){$('#stats').textContent='まだ記録がありません。行った展覧会を一つ書き込んでみてください。';return}
+  const regs=new Set(l.map(e=>e.region||'xx'));
+  const ys=l.filter(e=>e._f!=null);
+  const span=ys.length?` · ${fy(Math.min(...ys.map(e=>e._f)))}〜${fy(Math.max(...ys.map(e=>e._t)))}`:'';
+  $('#stats').textContent=`記録 ${l.length}件 · 地域 ${regs.size}${span}`+(store==='mem'?' · 保存できない状態です':'');
+}
+
+/* ---------- globe ---------- */
+const AREAS={jp:'日本',ea:'東アジア',sea:'東南アジア',sa:'南アジア',ca:'中央アジア',wa:'西アジア・中東',naf:'北アフリカ',ssa:'サハラ以南のアフリカ',weu:'西ヨーロッパ',neu:'北ヨーロッパ',seu:'南ヨーロッパ',eeu:'東ヨーロッパ・ロシア',nam:'北アメリカ',lam:'中南米',oc:'オセアニア'};
+const OLD={jp:'jp',ea:'ea',sea:'sa',sa:'sa',ca:'wa',wa:'wa',naf:'af',ssa:'af',weu:'eu',neu:'eu',seu:'eu',eeu:'eu',nam:'am',lam:'am',oc:'oc'};
+const PREF='北海道,青森県,岩手県,宮城県,秋田県,山形県,福島県,茨城県,栃木県,群馬県,埼玉県,千葉県,東京都,神奈川県,新潟県,富山県,石川県,福井県,山梨県,長野県,岐阜県,静岡県,愛知県,三重県,滋賀県,京都府,大阪府,兵庫県,奈良県,和歌山県,鳥取県,島根県,岡山県,広島県,山口県,徳島県,香川県,愛媛県,高知県,福岡県,佐賀県,長崎県,熊本県,大分県,宮崎県,鹿児島県,沖縄県'.split(',');
+const AREA_OF={};
+`jp:Japan;ea:China|Taiwan|South Korea|North Korea|Mongolia|Macao|Hong Kong;sea:Vietnam|Laos|Cambodia|Thailand|Myanmar|Malaysia|Singapore|Indonesia|Philippines|Brunei|Timor-Leste;sa:India|Pakistan|Bangladesh|Sri Lanka|Nepal|Bhutan|Maldives|Siachen Glacier|Br. Indian Ocean Ter.;ca:Kazakhstan|Uzbekistan|Turkmenistan|Kyrgyzstan|Tajikistan|Afghanistan;wa:Iran|Iraq|Turkey|Syria|Lebanon|Israel|Palestine|Jordan|Saudi Arabia|Yemen|Oman|United Arab Emirates|Qatar|Bahrain|Kuwait|Georgia|Armenia|Azerbaijan|Cyprus|N. Cyprus;naf:Egypt|Libya|Tunisia|Algeria|Morocco|W. Sahara|Sudan|Mauritania;weu:France|Belgium|Netherlands|Luxembourg|Germany|Switzerland|Austria|Liechtenstein|Monaco;neu:United Kingdom|Ireland|Isle of Man|Jersey|Guernsey|Iceland|Norway|Sweden|Denmark|Finland|Åland|Faeroe Is.|Estonia|Latvia|Lithuania;seu:Italy|Spain|Portugal|Greece|Malta|Vatican|San Marino|Andorra;eeu:Poland|Czechia|Slovakia|Hungary|Romania|Bulgaria|Slovenia|Croatia|Bosnia and Herz.|Serbia|Montenegro|Kosovo|Albania|Macedonia|Ukraine|Belarus|Moldova|Russia;nam:United States of America|Canada|Greenland|St. Pierre and Miquelon|Bermuda;oc:Australia|New Zealand|Papua New Guinea|Vanuatu|Micronesia|Marshall Is.|N. Mariana Is.|Guam|American Samoa|Pitcairn Is.|Tonga|Solomon Is.|Samoa|Palau|Niue|Cook Is.|Nauru|Kiribati|Fr. Polynesia|New Caledonia|Wallis and Futuna Is.|Fiji|Indian Ocean Ter.|Heard I. and McDonald Is.|Norfolk Island|Ashmore and Cartier Is.;lam:Venezuela|Uruguay|U.S. Virgin Is.|Puerto Rico|S. Geo. and the Is.|Anguilla|Falkland Is.|Cayman Is.|British Virgin Is.|Turks and Caicos Is.|Montserrat|Trinidad and Tobago|Suriname|St. Vin. and Gren.|Saint Lucia|St. Kitts and Nevis|Peru|Paraguay|Panama|Nicaragua|Aruba|Curaçao|Mexico|Jamaica|Honduras|Haiti|Guyana|Guatemala|Grenada|St-Martin|St-Barthélemy|El Salvador|Ecuador|Dominican Rep.|Dominica|Cuba|Costa Rica|Colombia|Chile|Cabo Verde_x|Brazil|Bolivia|Belize|Barbados|Bahamas|Argentina|Antigua and Barb.|Sint Maarten;ssa:Zimbabwe|Zambia|Saint Helena|Uganda|Togo|Tanzania|eSwatini|S. Sudan|South Africa|Somalia|Somaliland|Sierra Leone|Seychelles|Senegal|São Tomé and Principe|Rwanda|Nigeria|Niger|Namibia|Mozambique|Mauritius|Mali|Malawi|Madagascar|Liberia|Lesotho|Kenya|Guinea-Bissau|Guinea|Ghana|Gambia|Gabon|Ethiopia|Eritrea|Eq. Guinea|Djibouti|Côte d'Ivoire|Dem. Rep. Congo|Congo|Comoros|Chad|Central African Rep.|Cabo Verde|Cameroon|Burundi|Burkina Faso|Botswana|Benin|Angola`.split(';').forEach(s=>{const[c,l]=s.split(':');l.split('|').forEach(n=>AREA_OF[n]=c)});
+const areaName=a=>!a?'':a.startsWith('jp:')?PREF[+a.slice(3)-1]||'日本':AREAS[a.slice(2)]||'';
+const oldReg=a=>!a?'':a.startsWith('jp:')?'jp':OLD[a.slice(2)]||'';
+
+let lo=null,hi=null,jp=null,countries=[],proj,pathG,svg,zoom,W=0,H=0,R0=1,K=1,rot=[-80,-28],lastT=d3.zoomIdentity,prog=false,mapReady=false,picking=false,pendingName='',fitted=false,busy=false,idleT,spinT=null,anim=null,built=false;
+let recAreas=[],selArea=null,selPt=null;
+function prep(t){
+  const o=t.objects.countries,rc=g=>AREA_OF[g.properties.name]||'';
+  const all=topojson.feature(t,o).features;
+  const codes=Object.keys(AREAS).filter(c=>c!=='jp');
+  return{
+    feats:all,
+    fc:{type:'FeatureCollection',features:all.filter(f=>rc(f)!=='jp')},
+    regions:codes.map(c=>({type:'Feature',id:c,properties:{},geometry:topojson.merge(t,o.geometries.filter(g=>rc(g)===c))})),
+    cmesh:topojson.mesh(t,o,(a,b)=>a!==b&&rc(a)===rc(b)&&rc(a)!=='jp'),
+    rmesh:topojson.mesh(t,o,(a,b)=>a===b?rc(a)!=='jp':rc(a)!==rc(b))
+  };
+}
+function prepJP(t){
+  const o=t.objects.prefectures,f=topojson.feature(t,o);
+  f.features.forEach(x=>x.c=d3.geoCentroid(x));
+  return{fc:f,feats:f.features,inner:topojson.mesh(t,o,(a,b)=>a!==b),coast:topojson.mesh(t,o,(a,b)=>a===b)};
+}
+async function getJSON(url,show){
+  const r=await fetch(url);if(!r.ok)throw new Error(r.status);
+  if(!(r.body&&r.body.getReader))return JSON.parse(await r.text());
+  const rd=r.body.getReader(),dec=new TextDecoder();let got=0,txt='';
+  for(;;){const{done,value}=await rd.read();if(done)break;got+=value.length;txt+=dec.decode(value,{stream:true});if(show)$('#mapmsg').textContent=`地球儀を読み込み中… ${Math.round(got/1024)} KB`}
+  return JSON.parse(txt+dec.decode());
+}
+async function loadMap(){
+  try{
+    const[a,b]=await Promise.all([getJSON('world-110m.json',true),getJSON('japan-pref.json',false).catch(()=>null)]);
+    lo=prep(a);countries=lo.feats;if(b)jp=prepJP(b);
+    $('#mapmsg').textContent='';mapReady=true;sizeMap(true);
+    getJSON('world.json',false).then(t=>{hi=prep(t);countries=hi.feats;areaCache.clear();renderMap()}).catch(()=>{});
+  }catch(e){$('#mapmsg').textContent='地球儀を読み込めませんでした。ページを開き直してください。'}
+}
+/* which area a point is in: a prefecture in Japan, otherwise a broad region */
+const areaCache=new Map();
+function areaAt(ll,c){
+  if(!mapReady)return'';
+  if(jp){const f=jp.feats.find(f=>d3.geoContains(f,ll));if(f)return'jp:'+f.id}
+  const d=hi||lo;
+  const r=d.regions.find(f=>d3.geoContains(f,ll));if(r)return'w:'+r.id;
+  let cf=c?d.feats.find(f=>String(f.id)===String(c)):null;
+  if(!cf)cf=d.feats.find(f=>AREA_OF[f.properties.name]==='jp'&&d3.geoContains(f,ll));
+  const code=cf?AREA_OF[cf.properties.name]:'';
+  if(code==='jp'||(!code&&jp&&ll[0]>122&&ll[0]<154&&ll[1]>20&&ll[1]<46)){
+    if(!jp)return'';
+    let best=null,bd=9;jp.feats.forEach(f=>{const dd=d3.geoDistance(ll,f.c);if(dd<bd){bd=dd;best=f}});
+    return best&&bd<.06?'jp:'+best.id:'';
+  }
+  return code?'w:'+code:'';
+}
+function placeArea(p){
+  const k=(+p.lat).toFixed(3)+','+(+p.lng).toFixed(3)+','+(p.c||'');
+  if(!areaCache.has(k)&&mapReady)areaCache.set(k,areaAt([+p.lng,+p.lat],p.c));
+  return areaCache.get(k)||'';
+}
+const entryAreas=e=>[...new Set(e.places.map(placeArea).filter(Boolean))];
+function areaFeat(a,d){
+  if(!a)return null;
+  if(a.startsWith('jp:'))return jp?jp.feats.find(f=>f.id===a.slice(3)):null;
+  return d.regions.find(f=>f.id===a.slice(2))||null;
+}
+function stars(){
+  let s=7,h='';const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+  for(let i=0;i<Math.round(W*H/2600);i++)h+=`<circle cx="${(rnd()*W).toFixed(1)}" cy="${(rnd()*H).toFixed(1)}" r="${(rnd()*1.1+.25).toFixed(2)}" opacity="${(rnd()*.6+.2).toFixed(2)}"></circle>`;
+  $('#stars').innerHTML=h;
+}
+function sizeMap(force){
+  if(!mapReady||view!=='map')return;
+  const box=$('#mapbox'),w=box.clientWidth,h=box.clientHeight;
+  if(!w||!h)return;
+  if(!force&&Math.abs(w-W)<3&&Math.abs(h-H)<3)return;
+  W=w;H=h;R0=Math.min(W,H)/2*0.84;
+  svg=d3.select('#map');
+  if(!built){
+    built=true;
+    svg.html(`<defs><radialGradient id="gOcean" cx="38%" cy="32%" r="78%"><stop offset="0" stop-color="#1f5d99"/><stop offset=".65" stop-color="#0c2a4e"/><stop offset="1" stop-color="#05142a"/></radialGradient><radialGradient id="gHalo"><stop offset="0" stop-color="#58b4ff" stop-opacity=".5"/><stop offset=".83" stop-color="#58b4ff" stop-opacity=".42"/><stop offset=".9" stop-color="#58b4ff" stop-opacity=".12"/><stop offset="1" stop-color="#58b4ff" stop-opacity="0"/></radialGradient><radialGradient id="gShine" cx="34%" cy="26%" r="62%"><stop offset="0" stop-color="#ffffff" stop-opacity=".18"/><stop offset=".6" stop-color="#ffffff" stop-opacity="0"/></radialGradient><radialGradient id="gShade" cx="50%" cy="50%" r="50%"><stop offset=".72" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient></defs><g id="stars"></g><circle id="halo"></circle><path id="ocean"></path><path id="grat"></path><path id="land"></path><path id="jpland"></path><path id="visc"></path><path id="selA"></path><path id="cbord"></path><path id="rbord"></path><path id="jpin"></path><path id="jpco"></path><circle id="shade"></circle><circle id="shine"></circle><circle id="rim"></circle><g id="pins"></g>`);
+    zoom=d3.zoom().scaleExtent([.7,40]).clickDistance(6)
+      .on('start',ev=>{if(ev.sourceEvent){stopSpin();if(anim){anim.stop();anim=null}}})
+      .on('zoom',ev=>{
+        const t=ev.transform;
+        if(prog){lastT=t;return}
+        if(Math.abs(t.k-lastT.k)>1e-9)K=t.k;
+        else{const f=180/(Math.PI*R0*K);rot[0]+=(t.x-lastT.x)*f;rot[1]=Math.max(-89,Math.min(89,rot[1]-(t.y-lastT.y)*f))}
+        lastT=t;touch();draw();
+      });
+    svg.call(zoom).on('dblclick.zoom',null);
+    syncZoom();
+  }
+  stars();
+  renderMap();
+  fitAll(true);
+}
+new ResizeObserver(()=>sizeMap(false)).observe($('#mapbox'));
+function touch(){busy=true;clearTimeout(idleT);idleT=setTimeout(()=>{busy=false;draw()},180)}
+function syncZoom(){prog=true;svg.call(zoom.transform,d3.zoomIdentity.scale(K));prog=false}
+const at=(id,o)=>{const n=document.getElementById(id);for(const k in o)n.setAttribute(k,o[k])};
+const FC=f=>({type:'FeatureCollection',features:f.filter(Boolean)});
+function draw(){
+  if(!built||!mapReady)return;
+  const R=R0*K,cx=W/2,cy=H/2,d=(busy||!hi)?lo:hi;
+  proj=d3.geoOrthographic().rotate(rot).scale(R).translate([cx,cy]).clipAngle(90).precision(busy?1.2:.4);
+  pathG=d3.geoPath(proj);
+  const P=g=>g?pathG(g)||'':'';
+  at('halo',{cx,cy,r:R*1.2});
+  at('ocean',{d:P({type:'Sphere'})});
+  at('grat',{d:P(d3.geoGraticule10())});
+  at('land',{d:P(d.fc)});
+  at('jpland',{d:jp?P(jp.fc):''});
+  at('visc',{d:P(FC(recAreas.filter(a=>a!==selArea).map(a=>areaFeat(a,d))))});
+  at('selA',{d:P(areaFeat(selArea,d))});
+  at('cbord',{d:P(d.cmesh)});
+  at('rbord',{d:P(d.rmesh)});
+  at('jpin',{d:jp?P(jp.inner):''});
+  at('jpco',{d:jp?P(jp.coast):''});
+  ['shade','shine','rim'].forEach(id=>at(id,{cx,cy,r:R}));
+  drawPins();
+}
+let pinData=[];
+function renderMap(){
+  if(!mapReady)return;
+  const list=vis(),ar=new Set();
+  pinData=[];
+  const groups={};
+  list.forEach(e=>e.places.forEach(p=>{
+    if(!Number.isFinite(+p.lat)||!Number.isFinite(+p.lng))return;
+    const a=placeArea(p);if(a)ar.add(a);
+    const k=(+p.lat).toFixed(1)+','+(+p.lng).toFixed(1);
+    (groups[k]=groups[k]||[]).push({e,p});
+  }));
+  Object.values(groups).forEach(g=>g.forEach((d,i)=>{d.n=g.length;d.i=i;pinData.push(d)}));
+  recAreas=[...ar];
+  draw();
+  renderMini(list);
+  renderCard();
+}
+function drawPins(){
+  if(!built||!proj)return;
+  const c=[-rot[0],-rot[1]];
+  const front=pinData.filter(d=>d3.geoDistance([+d.p.lng,+d.p.lat],c)<1.5);
+  const showLab=K>=2.2||front.length<=10;
+  let sel='';
+  const html=front.map(d=>{
+    const xy=proj([+d.p.lng,+d.p.lat]);if(!xy)return'';
+    let[x,y]=xy;
+    if(d.n>1){const a=d.i/d.n*Math.PI*2;x+=Math.cos(a)*11;y+=Math.sin(a)*11}
+    const on=selId===d.e.id,cls='pin'+(on?' sel':selId?' dim':'');
+    const lab=showLab?`<text x="12" y="4">${esc(d.p.name||d.e.title)}${d.e._f!=null?' · '+esc(d.e.era||fr(d.e._f,d.e._t)):''}</text>`:'';
+    const g=`<g class="${cls}" data-id="${esc(d.e.id)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><title>${esc(d.e.title)}</title><circle class="hit" r="22"></circle><circle class="glow" r="${on?17:13}" fill="${col(d.e.region)}"></circle><circle r="${on?8:6}" fill="${col(d.e.region)}"></circle>${lab}</g>`;
+    if(on){sel+=g;return''}
+    return g;
+  }).join('');
+  document.getElementById('pins').innerHTML=html+sel;
+}
+function animTo(tr,tk){
+  if(anim){anim.stop();anim=null}
+  const r0=rot.slice(),k0=K,t0=[r0[0]+(((tr[0]-r0[0])%360+540)%360-180),tr[1]];
+  if(reduce){rot=t0;K=tk;syncZoom();draw();return}
+  anim=d3.timer(e=>{
+    const t=Math.min(1,e/900),s=d3.easeCubicInOut(t);
+    rot=[r0[0]+(t0[0]-r0[0])*s,r0[1]+(t0[1]-r0[1])*s];K=k0*Math.pow(tk/k0,s);
+    touch();draw();
+    if(t>=1){anim.stop();anim=null;syncZoom()}
+  });
+}
+function zoomTo(pts,maxK){
+  if(!built)return;
+  stopSpin();
+  const c=pts.map(p=>[+p.lng,+p.lat]).filter(p=>p.every(Number.isFinite));
+  if(!c.length){animTo([-80,-28],1);return}
+  let ce=c.length===1?c[0]:d3.geoCentroid({type:'MultiPoint',coordinates:c});
+  if(!ce.every(Number.isFinite))ce=c[0];
+  const md=Math.max(.05,...c.map(p=>d3.geoDistance(p,ce)));
+  const tk=md>1.1?1:Math.max(1,Math.min(maxK||6,(Math.min(W,H)/2*.7)/(R0*Math.sin(md))));
+  animTo([-ce[0],-ce[1]],tk);
+}
+function fitAll(auto){
+  if(!built||!loaded)return;
+  if(auto&&fitted)return;
+  fitted=true;
+  const pts=vis().flatMap(e=>e.places);
+  if(auto&&!entries.length){draw();startSpin();return}
+  zoomTo(pts,pts.length>1?5:3);
+}
+function startSpin(){
+  if(reduce||spinT||!built)return;
+  let last=0;
+  spinT=d3.timer(e=>{rot[0]+=(e-last)*.008;last=e;touch();draw()});
+  $('#zspin').setAttribute('aria-pressed','true');
+}
+function stopSpin(){if(spinT){spinT.stop();spinT=null}$('#zspin').setAttribute('aria-pressed','false')}
+$('#zspin').addEventListener('click',()=>spinT?stopSpin():startSpin());
+$('#zin').addEventListener('click',()=>{if(!svg)return;stopSpin();svg.transition().duration(reduce?0:250).call(zoom.scaleBy,1.6)});
+$('#zout').addEventListener('click',()=>{if(!svg)return;stopSpin();svg.transition().duration(reduce?0:250).call(zoom.scaleBy,1/1.6)});
+$('#zfit').addEventListener('click',()=>{fitted=false;fitAll(false)});
+function countryOf(lat,lng){if(!countries.length)return'';const f=countries.find(c=>d3.geoContains(c,[lng,lat]));return f?String(f.id):''}
+$('#map').addEventListener('click',ev=>{
+  const pin=ev.target.closest&&ev.target.closest('.pin');
+  if(pin&&!picking){stopSpin();openDetail(pin.dataset.id);return}
+  if(!built)return;
+  const[mx,my]=d3.pointer(ev,svg.node());
+  const inside=Math.hypot(mx-W/2,my-H/2)<=R0*K;
+  const ll=inside?proj.invert([mx,my]):null;
+  const ok=ll&&Number.isFinite(ll[0])&&Number.isFinite(ll[1]);
+  if(picking){
+    if(!ok)return;
+    const f=countries.find(c=>d3.geoContains(c,ll));
+    const c=f?String(f.id):'';
+    const a=areaAt(ll,c);
+    const name=pendingName||(a.startsWith('jp:')?areaName(a):c&&CT[c]?CT[c][0]:(f?f.properties.name:areaName(a)));
+    addPlace({name,lat:+ll[1].toFixed(4),lng:+(((ll[0]+540)%360)-180).toFixed(4),c});
+    stopPick();
+    return;
+  }
+  stopSpin();
+  const a=ok?areaAt(ll):'';
+  if(!a||a===selArea){selArea=null;selPt=null}else{selArea=a;selPt=ll}
+  renderMap();
+});
+/* the card for a tapped area */
+const inArea=(e,a)=>entryAreas(e).includes(a);
+function renderCard(){
+  const c=$('#areaCard');
+  if(!selArea||picking){c.hidden=true;return}
+  const n=all().filter(e=>inArea(e,selArea)).length;
+  $('#acName').textContent=areaName(selArea);
+  $('#acInfo').textContent=n?`記録 ${n}件`:'まだ記録がありません';
+  $('#acList').hidden=!n;
+  c.hidden=false;
+}
+$('#acClose').addEventListener('click',()=>{selArea=null;selPt=null;renderMap()});
+$('#acList').addEventListener('click',()=>{$('#miniH').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'})});
+$('#acAdd').addEventListener('click',()=>{
+  if(!selArea)return;
+  const ll=selPt||[0,0],c=countryOf(ll[1],ll[0]);
+  const name=selArea.startsWith('jp:')?areaName(selArea):(c&&CT[c]?CT[c][0]:areaName(selArea));
+  openForm(null,{name,lat:+ll[1].toFixed(4),lng:+(((ll[0]+540)%360)-180).toFixed(4),c});
+});
+
+function renderMini(list){
+  const m=$('#mini');
+  $('#miniH').textContent=selArea?`${areaName(selArea)}の記録`:'記録した展覧会';
+  $('#miniAll').hidden=!selArea;
+  if(!loaded){m.innerHTML='<div class="empty">記録を読み込み中…</div>';return}
+  if(selArea)list=list.filter(e=>inArea(e,selArea));
+  if(!list.length){m.innerHTML=`<div class="empty">${selArea?'この地域の記録はまだありません。地球儀の「＋ ここに記録」から書き込めます。':entries.length?'条件に合う記録がありません。':'まだ記録がありません。'}</div>`;return}
+  const s=list.slice().sort((a,b)=>(a._f??1e9)-(b._f??1e9));
+  m.innerHTML=s.map(e=>`<button type="button" data-id="${esc(e.id)}" class="${selId===e.id?'sel':''}"><b><span class="dot" style="background:${col(e.region)}"></span>${esc(e.title)}${e.sample?'<span class="tag">サンプル</span>':''}</b><small>${esc(e.era||'')}${e.era?' · ':''}${esc(fr(e._f,e._t))}${e.places.length?' · '+esc(e.places.map(p=>p.name).filter(Boolean).join('、')):''}</small></button>`).join('');
+}
+$('#miniAll').addEventListener('click',()=>{selArea=null;selPt=null;renderMap()});
+$('#mini').addEventListener('click',ev=>{const b=ev.target.closest('button[data-id]');if(b)openDetail(b.dataset.id)});
+
+/* ---------- timeline ---------- */
+function renderChips(){
+  $('#bandChips').innerHTML=BANDS.map(b=>`<button type="button" class="chip" data-b="${b[0]}" aria-pressed="${!!bandOn[b[0]]}">${b[1]}の時代区分</button>`).join('');
+}
+$('#bandChips').addEventListener('click',ev=>{const b=ev.target.closest('[data-b]');if(!b)return;bandOn[b.dataset.b]=!bandOn[b.dataset.b];lsSet('bj-bands',bandOn);renderChips();renderTL()});
+let tlZ=1;
+$('#tlIn').addEventListener('click',()=>{tlZ=Math.min(8,tlZ*2);renderTL()});
+$('#tlOut').addEventListener('click',()=>{tlZ=Math.max(1,tlZ/2);renderTL()});
+function niceStep(span){
+  const st=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000];
+  return st.find(s=>span/s<=8)||20000;
+}
+function renderTL(){
+  const box=$('#tl');
+  if(!loaded){box.innerHTML='<div class="empty">記録を読み込み中…</div>';return}
+  const list=vis().filter(e=>e._f!=null);
+  let a=F.a,b=F.b;
+  if(a==null)a=list.length?Math.min(...list.map(e=>e._f)):-500;
+  if(b==null)b=list.length?Math.max(...list.map(e=>e._t)):2026;
+  if(b-a<60){const m=(a+b)/2;a=Math.round(m-30);b=Math.round(m+30)}
+  const pad=(b-a)*.04,d0=a-pad,d1=b+pad,X=y=>(y-d0)/(d1-d0)*100;
+  const step=niceStep((d1-d0)/tlZ),ticks=[];
+  for(let t=Math.ceil(d0/step)*step;t<=d1;t+=step)ticks.push(t);
+  let h=`<div class="grid">${ticks.map(t=>`<i style="left:${X(t).toFixed(2)}%"></i>`).join('')}</div>`;
+  h+=`<div class="row axis"><div></div><div class="track">${ticks.map(t=>`<span style="left:${X(t).toFixed(2)}%">${t<0?'前'+(-t):t}</span>`).join('')}</div></div>`;
+  BANDS.filter(bd=>bandOn[bd[0]]).forEach(bd=>{
+    const segs=bd[2].filter(s=>s[1]>d0&&s[0]<d1).map(s=>{const l=X(Math.max(s[0],d0)),r=X(Math.min(s[1],d1));return`<div class="seg" style="left:${l.toFixed(2)}%;width:${(r-l).toFixed(2)}%" title="${esc(s[2])} ${esc(fr(s[0],Math.min(s[1],new Date().getFullYear())))}">${esc(s[2])}</div>`}).join('');
+    h+=`<div class="row strip"><div class="slab">${bd[1]}（目安）</div><div class="track">${segs}</div></div>`;
+  });
+  if(!list.length){
+    h+=`<div class="empty" style="margin-top:12px;position:relative">${entries.length?'条件に合う、年代入りの記録がありません。':'年代を入れて記録すると、ここに並びます。'}</div>`;
+  }
+  REG.forEach(r=>{
+    const g=list.filter(e=>(e.region||'xx')===r[0]).sort((x,y)=>x._f-y._f||x._t-y._t);
+    if(!g.length)return;
+    h+=`<div class="ghd"><span class="dot" style="background:${r[2]}"></span>${esc(r[1])}</div>`;
+    g.forEach(e=>{
+      const l=X(Math.max(e._f,d0)),rr=X(Math.min(e._t,d1));
+      h+=`<div class="row ent${selId===e.id?' sel':''}" data-id="${esc(e.id)}" role="button" tabindex="0"><div class="lab">${esc(e.title)}${e.sample?'<span class="tag">サンプル</span>':''}<small>${esc(e.era?e.era+' · ':'')}${esc(fr(e._f,e._t))}</small></div><div class="track"><div class="barx" style="left:${l.toFixed(2)}%;width:${Math.max(rr-l,.6).toFixed(2)}%;background:${r[2]}"></div></div></div>`;
+    });
+  });
+  box.innerHTML=`<div class="tlin" style="--z:${tlZ}">${h}</div>`;
+}
+$('#tl').addEventListener('click',ev=>{const r=ev.target.closest('.ent');if(r)openDetail(r.dataset.id)});
+$('#tl').addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){const r=ev.target.closest('.ent');if(r){ev.preventDefault();openDetail(r.dataset.id)}}});
+
+/* ---------- list ---------- */
+function renderList(){
+  const c=$('#cards');
+  if(!loaded){c.innerHTML='<div class="empty">記録を読み込み中…</div>';return}
+  const l=vis();
+  if(!l.length){c.innerHTML=`<div class="empty">${entries.length?'条件に合う記録がありません。':'まだ記録がありません。'}</div>`;return}
+  const s=$('#sort').value;
+  l.sort(s==='era'?(a,b)=>(a._f??1e9)-(b._f??1e9):(a,b)=>String(b.visited||'').localeCompare(String(a.visited||''))||(b.created||0)-(a.created||0));
+  c.innerHTML=l.map(e=>`<button type="button" class="card" data-id="${esc(e.id)}" style="--c:${col(e.region)}"><h3>${esc(e.title)}${e.sample?'<span class="tag">サンプル</span>':''}</h3><div class="meta">${esc(rname(e.region))} · ${esc(e.era?e.era+' · ':'')}${esc(fr(e._f,e._t))}</div><div class="meta">${esc([e.museum,fd(e.visited)].filter(Boolean).join(' · '))}</div>${e.locale||e.background?`<p>${esc(e.locale||e.background)}</p>`:''}</button>`).join('');
+}
+$('#sort').addEventListener('change',renderList);
+$('#cards').addEventListener('click',ev=>{const b=ev.target.closest('.card');if(b)openDetail(b.dataset.id)});
+
+function renderAll(){
+  renderStats();
+  if(typeof bkInfo==='function'&&view==='list')bkInfo();
+  if(view==='map')renderMap();
+  if(view==='timeline')renderTL();
+  if(view==='list')renderList();
+}
+
+/* ---------- detail ---------- */
+const byId=id=>all().find(e=>e.id===id);
+function openDetail(id){
+  const e=byId(id);if(!e)return;
+  selId=id;
+  const others=all().filter(o=>o.id!==id&&o._f!=null&&e._f!=null&&o._f<=e._t&&o._t>=e._f);
+  const sec=(t,v)=>v?`<div class="sec"><h3>${t}</h3><p>${esc(v)}</p></div>`:'';
+  $('#detail').innerHTML=`<div class="shd"><h2 id="dTitle">${esc(e.title)}${e.sample?'<span class="tag">サンプル</span>':''}</h2><button class="x" type="button" data-a="close" aria-label="閉じる">×</button></div>
+  <div class="kv"><span class="dot" style="background:${col(e.region)}"></span>${esc(rname(e.region))} · ${esc(e.era?e.era+' · ':'')}${esc(fr(e._f,e._t))}</div>
+  ${e.museum||e.visited?`<div class="kv">${esc([e.museum,fd(e.visited)].filter(Boolean).join(' · '))}</div>`:''}
+  ${e.places.length?`<div class="places">${e.places.map(p=>`<span>${esc(p.name||'名前なしの場所')}</span>`).join('')}</div>`:''}
+  ${sec('土地柄',e.locale)}${sec('時代背景',e.background)}${sec('様式・流派',e.style)}${sec('主な作家',e.artists)}${sec('メモ',e.notes)}
+  ${others.length?`<div class="sec same"><h3>同じ時代の記録</h3>${others.sort((a,b)=>a._f-b._f).map(o=>`<button type="button" data-open="${esc(o.id)}"><span class="dot" style="background:${col(o.region)}"></span>${esc(o.title)}<br><small>${esc(rname(o.region))} · ${esc(fr(o._f,o._t))}</small></button>`).join('')}</div>`:''}
+  <div class="sbtns">${e.sample?'<button class="btn" type="button" data-a="hide">サンプルを消す</button>':'<button class="btn pri" type="button" data-a="edit">編集</button>'}${e.places.length?'<button class="btn" type="button" data-a="map">地球儀で見る</button>':''}${e.sample?'':'<button class="btn" type="button" data-a="del">削除</button>'}</div>`;
+  $('#dScrim').hidden=false;
+  renderAll();
+  $('#detail').querySelector('.x').focus();
+}
+function closeDetail(){$('#dScrim').hidden=true;selId=null;renderAll()}
+$('#dScrim').addEventListener('click',ev=>{
+  if(ev.target===ev.currentTarget){closeDetail();return}
+  const o=ev.target.closest('[data-open]');if(o){openDetail(o.dataset.open);return}
+  const a=ev.target.closest('[data-a]');if(!a)return;
+  const e=byId(selId);
+  if(a.dataset.a==='close')closeDetail();
+  else if(a.dataset.a==='hide'){hideSample=true;lsSet('bj-hide-sample',true);closeDetail();toast('サンプルを消しました')}
+  else if(a.dataset.a==='edit'&&e){$('#dScrim').hidden=true;openForm(e)}
+  else if(a.dataset.a==='map'&&e){const id=selId;$('#dScrim').hidden=true;selId=id;setView('map',true);requestAnimationFrame(()=>zoomTo(e.places,e.places.length>1?6:4))}
+  else if(a.dataset.a==='del'&&e){
+    if(a.dataset.sure){remove(e)}else{a.dataset.sure='1';a.textContent='本当に削除する';a.classList.add('pri')}
+  }
+});
+
+/* ---------- storage ---------- */
+function clean(e){
+  const o={};['id','title','museum','visited','region','from','to','era','style','artists','locale','background','notes','created','updated'].forEach(k=>{if(e[k]!==undefined&&e[k]!==null)o[k]=e[k]});
+  o.places=(e.places||[]).map(p=>({name:String(p.name||''),lat:+p.lat,lng:+p.lng,c:String(p.c||'')})).filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+  return o;
+}
+async function put(e){
+  const o=clean(e);
+  const i=entries.findIndex(x=>x.id===o.id);if(i>=0)entries[i]=o;else entries.push(o);
+  await DB.put(o);renderAll();
+}
+async function del(id){
+  entries=entries.filter(x=>x.id!==id);
+  await DB.del(id);renderAll();
+}
+async function remove(e){
+  const keep=clean(e);
+  try{await del(e.id);closeDetail();toast(`「${e.title}」を削除しました`,'元に戻す',()=>put(keep).catch(()=>toast('元に戻せませんでした')))}
+  catch(err){toast('削除できませんでした。もう一度お試しください。')}
+}
+const newId=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- form ---------- */
+let fs=null,regionTouched=false;
+const FIELDS={title:'f_title',museum:'f_museum',visited:'f_date',region:'f_region',from:'f_from',to:'f_to',era:'f_era',style:'f_style',artists:'f_artists',locale:'f_locale',background:'f_bg',notes:'f_notes'};
+function openForm(e,preset){
+  const editing=!!e;
+  fs=editing?Object.assign({},clean(e)):preset?{places:[preset]}:(lsGet('bj-draft',null)||{places:[]});
+  if(!fs.places)fs.places=[];
+  fs._edit=editing;
+  regionTouched=editing||!!fs._rt;
+  $('#fTitle').textContent=editing?'記録を編集':'展覧会を記録';
+  Object.entries(FIELDS).forEach(([k,id])=>{$('#'+id).value=fs[k]??(k==='region'?'xx':'')});
+  if(!editing&&!fs.region)$('#f_region').value=fs.places[0]?(oldReg(placeArea(fs.places[0]))||regionAt(fs.places[0].lat,fs.places[0].lng,fs.places[0].c)):'jp';
+  if(preset)saveDraft();
+  if(!editing&&!fs.visited){const d=new Date();$('#f_date').value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+  const has=ks=>ks.some(k=>fs[k]!=null&&fs[k]!=='');
+  $('#mEra').open=editing||has(['from','to','era','style','artists'])||!matchMedia('(max-width:720px)').matches;
+  $('#mNote').open=editing||has(['locale','background','notes'])||!matchMedia('(max-width:720px)').matches;
+  $('#f_place').value='';
+  renderPlaces();
+  $('#fScrim').hidden=false;
+  $('#fScrim .sheet').scrollTop=0;
+  if(matchMedia('(pointer:fine)').matches)$('#f_title').focus();
+}
+function collect(){
+  Object.entries(FIELDS).forEach(([k,id])=>{const v=$('#'+id).value;fs[k]=(k==='from'||k==='to')?num(v):v.trim()});
+  return fs;
+}
+function saveDraft(){if(fs&&!fs._edit){collect();lsSet('bj-draft',Object.assign({},fs,{_rt:regionTouched}))}}
+function renderPlaces(){
+  $('#plist').innerHTML=fs.places.map((p,i)=>`<div class="pl"><input data-i="${i}" value="${esc(p.name)}" aria-label="場所の名前"><small>${esc(p.c&&CT[p.c]?CT[p.c][0]:(+p.lat).toFixed(1)+', '+(+p.lng).toFixed(1))}</small><button type="button" data-rm="${i}" aria-label="この場所を外す">×</button></div>`).join('')||'<p class="hint">まだ場所がありません。地名を入れるか、地図をタップしてください。</p>';
+}
+$('#plist').addEventListener('input',ev=>{const i=ev.target.dataset.i;if(i!=null){fs.places[+i].name=ev.target.value;saveDraft()}});
+$('#plist').addEventListener('click',ev=>{const b=ev.target.closest('[data-rm]');if(b){fs.places.splice(+b.dataset.rm,1);renderPlaces();saveDraft()}});
+function addPlace(p){
+  fs.places.push(p);
+  if(!regionTouched&&fs.places.length===1)$('#f_region').value=oldReg(placeArea(p))||regionAt(p.lat,p.lng,p.c);
+  renderPlaces();saveDraft();
+}
+function addByName(){
+  const v=$('#f_place').value.trim();if(!v)return;
+  const hit=PRE.find(p=>p.name===v)||PRE.find(p=>p.name.startsWith(v)||p.name.includes(v));
+  if(hit){addPlace({name:hit.name,lat:hit.lat,lng:hit.lng,c:countryOf(hit.lat,hit.lng)});$('#f_place').value=''}
+  else startPick(v);
+}
+$('#plAdd').addEventListener('click',addByName);
+$('#f_place').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();addByName()}});
+$('#plPick').addEventListener('click',()=>startPick(''));
+$('#f_region').addEventListener('change',()=>{regionTouched=true;saveDraft()});
+$('#form').addEventListener('input',saveDraft);
+function startPick(name){
+  if(!mapReady){toast('地図を読み込み中です。少し待ってからもう一度お試しください。');return}
+  collect();
+  pendingName=name;picking=true;
+  $('#fScrim').hidden=true;
+  setView('map',true);
+  $('#picktxt').textContent=name?`「${name}」の位置を地球儀でタップ`:'地球儀をタップして場所を追加';
+  $('#pickbar').hidden=false;$('#map').classList.add('pick');
+}
+function stopPick(){
+  picking=false;pendingName='';$('#pickbar').hidden=true;$('#map').classList.remove('pick');$('#f_place').value='';
+  $('#fScrim').hidden=false;
+}
+$('#pickCancel').addEventListener('click',stopPick);
+function closeForm(){$('#fScrim').hidden=true;fs=null}
+$('#fClose').addEventListener('click',closeForm);
+$('#fCancel').addEventListener('click',()=>{if(fs&&!fs._edit){try{localStorage.removeItem('bj-draft')}catch(e){}}closeForm()});
+$('#fScrim').addEventListener('click',ev=>{if(ev.target===ev.currentTarget)closeForm()});
+$('#form').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const o=collect();
+  if(!o.title){toast('展覧会名を入れてください');$('#f_title').focus();return}
+  const now=Date.now();
+  const rec=Object.assign({},o,{id:o.id||newId(),created:o.created||now,updated:now});
+  const btn=$('#fSave');btn.disabled=true;
+  try{
+    await put(rec);
+    if(!o._edit){try{localStorage.removeItem('bj-draft')}catch(e){}}
+    closeForm();
+    toast(o._edit?'記録を直しました':'記録しました');
+    if(!o._edit&&rec.places.length&&view==='map')zoomTo(rec.places,4);
+  }catch(err){
+    toast(err&&err.code==='quota_exceeded'?'保存できる数の上限に達しました。':'保存できませんでした。もう一度お試しください。');
+  }finally{btn.disabled=false}
+});
+$('#addBtn').addEventListener('click',()=>openForm(null));
+$('#addBtn2').addEventListener('click',()=>selArea&&view==='map'?$('#acAdd').click():openForm(null));
+addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;if(picking)stopPick();else if(!$('#fScrim').hidden)closeForm();else if(!$('#dScrim').hidden)closeDetail()});
+
+/* backup */
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`};
+function bkInfo(){
+  const t=lsGet('bj-last-backup',0),el=$('#bkInfo');
+  if(!el)return;
+  if(!entries.length){el.textContent='';el.className='bkinfo';return}
+  if(!t){el.textContent='まだファイルに書き出していません。';el.className='bkinfo warn';return}
+  const d=new Date(t),days=Math.floor((Date.now()-t)/864e5);
+  el.textContent=`最後に書き出した日: ${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`+(days>=30?'（1か月以上前です）':'');
+  el.className='bkinfo'+(days>=30?' warn':'');
+}
+function exportData(){return{app:'bijutsushi-hakuchizu',version:1,exported:new Date().toISOString(),entries:entries.map(clean)}}
+$('#expFile').addEventListener('click',async()=>{
+  if(!entries.length){toast('書き出す記録がまだありません');return}
+  const name=`美術史白地図-${stamp()}.json`;
+  const blob=new Blob([JSON.stringify(exportData(),null,1)],{type:'application/json'});
+  let done=false;
+  try{
+    const file=new File([blob],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})&&matchMedia('(pointer:coarse)').matches){await navigator.share({files:[file],title:name});done=true}
+  }catch(err){if(err&&err.name==='AbortError')return}
+  if(!done){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+  lsSet('bj-last-backup',Date.now());bkInfo();toast(`${entries.length}件を書き出しました`);
+});
+async function importText(txt){
+  let data;try{data=JSON.parse(txt)}catch(e){toast('読み取れない形式です');return}
+  const arr=Array.isArray(data)?data:(data&&Array.isArray(data.entries)?data.entries:null);
+  if(!arr){toast('読み取れない形式です');return}
+  let n=0;
+  for(const x of arr){if(!x||typeof x!=='object'||!x.title)continue;const id=/^[A-Za-z0-9_\-.~:@+]{1,80}$/.test(String(x.id||''))&&String(x.id)!=='sample'?String(x.id):newId();try{await put(Object.assign({},x,{id,title:String(x.title)}));n++}catch(e){}}
+  toast(n?`${n}件を取り込みました`:'取り込める記録がありませんでした');
+  if(n){fitted=false;fitAll(true)}
+}
+$('#impFileBtn').addEventListener('click',()=>$('#impFile').click());
+$('#impFile').addEventListener('change',async ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;try{await importText(await f.text())}catch(e){toast('ファイルを読めませんでした')}});
+$('#copyAll').addEventListener('click',async()=>{
+  const txt=JSON.stringify(entries.map(clean),null,1);
+  try{await navigator.clipboard.writeText(txt);toast(`${entries.length}件をコピーしました`)}
+  catch(e){$('#imp').value=txt;$('#imp').select();toast('下の欄に出しました。選んでコピーしてください。')}
+});
+$('#impBtn').addEventListener('click',async()=>{const v=$('#imp').value;if(!v.trim())return;await importText(v);$('#imp').value=''});
+
+/* ---------- start ---------- */
+/* IndexedDB store: one record per exhibition, kept on this device */
+const DB=(()=>{
+  let dbp=null;
+  const open=()=>dbp||(dbp=new Promise((res,rej)=>{
+    if(!('indexedDB' in window)){rej(new Error('no idb'));return}
+    const r=indexedDB.open('bijutsushi-hakuchizu',1);
+    r.onupgradeneeded=()=>{r.result.createObjectStore('entries',{keyPath:'id'})};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));
+  }));
+  const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction('entries',mode),st=t.objectStore('entries');const out=fn(st);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+  return{
+    all:()=>tx('readonly',st=>st.getAll()),
+    put:o=>store==='idb'?tx('readwrite',st=>st.put(o)):Promise.resolve(lsSet('bj-entries',entries)),
+    del:id=>store==='idb'?tx('readwrite',st=>st.delete(id)):Promise.resolve(lsSet('bj-entries',entries))
+  };
+})();
+renderChips();
+setView(location.hash.slice(1)||'map');
+loadMap();
+(async()=>{
+  try{
+    entries=(await DB.all())||[];store='idb';
+    /* carry over anything an older copy kept in localStorage */
+    const old=lsGet('bj-entries',null);
+    if(Array.isArray(old)&&old.length){for(const x of old){if(x&&x.id&&!entries.some(e=>e.id===x.id)){const o=clean(x);entries.push(o);await DB.put(o)}}try{localStorage.removeItem('bj-entries')}catch(e){}}
+  }catch(e){
+    store='local';entries=lsGet('bj-entries',[]);if(!Array.isArray(entries))entries=[];
+    note('この端末では記録をブラウザの簡易保存に置いています。こまめにファイルへ書き出してください。');
+  }
+  loaded=true;renderAll();fitAll(true);bkInfo();
+  if(navigator.storage&&navigator.storage.persist){navigator.storage.persisted().then(p=>p||navigator.storage.persist()).catch(()=>{})}
+})();
+
+/* install & offline */
+let deferredInstall=null;
+addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();deferredInstall=ev;$('#instBtn').hidden=false});
+$('#instBtn').addEventListener('click',async()=>{if(!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;$('#instBtn').hidden=true});
+addEventListener('appinstalled',()=>{$('#instBtn').hidden=true;toast('ホーム画面に追加しました')});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  addEventListener('load',()=>{
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      const ask=w=>toast('新しい版があります','更新する',()=>w.postMessage('skipWaiting'));
+      if(reg.waiting&&navigator.serviceWorker.controller)ask(reg.waiting);
+      reg.addEventListener('updatefound',()=>{const w=reg.installing;if(!w)return;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)ask(w)})});
+    }).catch(()=>{});
+    let reloaded=false;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded)return;reloaded=true;location.reload()});
+  });
+}
+}
+</script>
+</body>
+</html>
